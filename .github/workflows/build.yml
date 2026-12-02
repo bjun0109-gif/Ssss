@@ -1,0 +1,32 @@
+name: Starfinder V5.13 build
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Build
+        run: |
+          set -eu
+          test -f Starfinder_V5_13_fixed.zip
+          rm -rf Sky build output
+          unzip -o Starfinder_V5_13_fixed.zip "Sky/*"
+          grep -n "void script" Sky/theme.h Sky/forestUI.h
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@3.3.13
+          arduino-cli lib install LovyanGFX@1.3.1
+          arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=8M,PartitionScheme=huge_app,PSRAM=disabled,CDCOnBoot=cdc --build-property upload.maximum_size=8257536 --output-dir build Sky
+          test -s build/Sky.ino.partitions.bin
+          python -m pip install esptool==4.9.0
+          mkdir -p output
+          python -m esptool --chip esp32s3 merge_bin -o output/merged.bin --flash_size 8MB --fill-flash-size 8MB 0x0 build/Sky.ino.bootloader.bin 0x8000 build/Sky.ino.partitions.bin 0x10000 build/Sky.ino.bin
+          sha256sum output/merged.bin > output/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Starfinder-V5.13
+          path: output/
